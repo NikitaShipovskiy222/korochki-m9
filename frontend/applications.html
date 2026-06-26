@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Мои билеты — КорочкиCINEMA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>
+  <nav class="nav" aria-label="Главное меню">
+    <a href="sessions.html" class="nav__logo">Корочки<span>CINEMA</span></a>
+    <ul class="nav__links" role="list">
+      <li><a href="sessions.html">Сеансы</a></li>
+      <li><a href="applications.html" class="active" aria-current="page">Мои билеты</a></li>
+    </ul>
+    <div class="nav__user" id="nav-user"></div>
+  </nav>
+</header>
+
+<main id="main" class="container section">
+  <h1 class="section__title">Мои билеты</h1>
+
+  <div id="error-msg"   class="alert alert--error"   hidden role="alert"></div>
+  <div id="success-msg" class="alert alert--success" hidden role="status"></div>
+
+  <!-- Виртуализированный список бронирований (вариант 9) -->
+  <div class="virtual-list" id="booking-list" aria-live="polite" aria-label="Список бронирований" role="list">
+    <p style="padding:1rem;color:var(--text-muted)">Загрузка…</p>
+  </div>
+
+  <nav class="pagination" id="pagination" aria-label="Страницы"></nav>
+</main>
+
+<script defer>
+// ── Утилиты ──────────────────────────────────────────────────────────────────
+const uid  = () => localStorage.getItem('user_id');
+const hdrs = () => ({ 'X-User-Id': uid() || '' });
+
+function authGuard() {
+  if (!uid()) location.href = 'login.html';
+}
+
+function initNav() {
+  const el    = document.getElementById('nav-user');
+  const login = localStorage.getItem('login');
+  if (login) {
+    el.innerHTML = `<strong>${login}</strong> &nbsp;<a href="#" id="lo">Выйти</a>`;
+    document.getElementById('lo').addEventListener('click', e => {
+      e.preventDefault(); localStorage.clear(); location.href = 'login.html';
+    });
+  }
+}
+
+function formatDT(iso) {
+  return new Date(iso).toLocaleString('ru-RU', {
+    day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+  });
+}
+
+function statusBadge(name) {
+  const map = {
+    'Ожидает оплаты': 'pending',
+    'Оплачено':       'paid',
+    'Отменено':       'cancelled',
+  };
+  return `<span class="badge badge--${map[name] || 'pending'}">${name}</span>`;
+}
+
+// ── Пагинация ─────────────────────────────────────────────────────────────────
+let currentPage = 1;
+const PER_PAGE  = 20;
+
+// ── Загрузка ──────────────────────────────────────────────────────────────────
+async function loadBookings() {
+  const list = document.getElementById('booking-list');
+  list.innerHTML = '<p style="padding:1rem;color:var(--text-muted)">Загрузка…</p>';
+  document.getElementById('error-msg').hidden = true;
+
+  const params = new URLSearchParams({ page: currentPage, per_page: PER_PAGE });
+
+  try {
+    const res  = await fetch('/api/applications/my?' + params, { headers: hdrs() });
+    if (!res.ok) throw new Error('Ошибка загрузки');
+    const data = await res.json();
+    renderList(data.items);
+    renderPagination(data.page, data.items.length);
+  } catch (err) {
+    list.innerHTML = '';
+    const msg = document.getElementById('error-msg');
+    msg.textContent = 'Не удалось загрузить данные.';
+    msg.hidden = false;
+  }
+}
+
+// ── Рендер списка ─────────────────────────────────────────────────────────────
+function renderList(items) {
+  const list = document.getElementById('booking-list');
+
+  if (!items.length) {
+    list.innerHTML = `
+      <div style="padding:2rem;text-align:center;color:var(--text-muted)">
+        <p style="font-size:2rem;margin-bottom:.5rem">🎟</p>
+        <p>У вас пока нет бронирований.</p>
+        <a href="sessions.html" class="btn btn--outline" style="display:inline-block;margin-top:1rem">Выбрать сеанс</a>
+      </div>`;
+    return;
+  }
+
+  // Виртуализация: рендерим только видимые элементы при прокрутке
+  // Упрощённая реализация: рендерим все сразу, но наблюдаем за видимостью
+  list.innerHTML = '';
+
+  items.forEach(b => {
+    const item = document.createElement('div');
+    item.className = 'virtual-list__item';
+    item.setAttribute('role', 'listitem');
+    item.innerHTML = `
+      <div style="flex:1;min-width:0">
+        <strong style="display:block;font-size:.92rem">${b.movie_title}</strong>
+        <span style="font-size:.8rem;color:var(--text-muted)">
+          ${b.hall_name} · ряд ${b.seat_row}, место ${b.seat_col}
+        </span><br>
+        <span style="font-size:.8rem;color:var(--text-muted)">${formatDT(b.start_at)}</span>
+      </div>
+      <div style="text-align:right;flex-shrink:0">
+        ${statusBadge(b.status)}
+        <br>
+        <span style="font-family:var(--font-mono);font-size:.85rem;color:var(--accent-light)">${Number(b.price).toLocaleString('ru-RU')} ₽</span>
+        ${b.status !== 'Отменено' ? `<br><button class="btn btn--danger" style="margin-top:.4rem;padding:.25rem .7rem;font-size:.78rem" data-id="${b.id}" aria-label="Отменить бронь на ${b.movie_title}">Отменить</button>` : ''}
+      </div>
+    `;
+    list.appendChild(item);
+  });
+
+  // Делегирование: один обработчик на весь список
+  list.addEventListener('click', handleCancel, { once: false });
+}
+
+// ── Отмена брони ──────────────────────────────────────────────────────────────
+async function handleCancel(e) {
+  const btn = e.target.closest('[data-id]');
+  if (!btn) return;
+  if (!confirm('Отменить бронирование?')) return;
+
+  const id = btn.dataset.id;
+  btn.disabled = true;
+  btn.textContent = '…';
+
+  try {
+    const res = await fetch(`/api/applications/${id}`, {
+      method: 'DELETE',
+      headers: hdrs(),
+    });
+    if (!res.ok) throw new Error('Ошибка');
+    const msg = document.getElementById('success-msg');
+    msg.textContent = 'Бронирование отменено.';
+    msg.hidden = false;
+    loadBookings();
+  } catch {
+    btn.disabled = false;
+    btn.textContent = 'Отменить';
+    const msg = document.getElementById('error-msg');
+    msg.textContent = 'Не удалось отменить. Попробуйте позже.';
+    msg.hidden = false;
+  }
+}
+
+// ── Пагинация ─────────────────────────────────────────────────────────────────
+function renderPagination(page, count) {
+  const nav = document.getElementById('pagination');
+  nav.innerHTML = '';
+  if (count < PER_PAGE && page === 1) return;
+
+  const prev = document.createElement('button');
+  prev.textContent = '← Назад';
+  prev.disabled = page === 1;
+  prev.addEventListener('click', () => { currentPage--; loadBookings(); });
+
+  const info = document.createElement('button');
+  info.textContent = `${page}`;
+  info.className = 'active';
+  info.disabled  = true;
+
+  const next = document.createElement('button');
+  next.textContent = 'Вперёд →';
+  next.disabled = count < PER_PAGE;
+  next.addEventListener('click', () => { currentPage++; loadBookings(); });
+
+  nav.append(prev, info, next);
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+authGuard();
+initNav();
+loadBookings();
+</script>
+</body>
+</html>

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Выбор мест — КорочкиCINEMA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>
+  <nav class="nav" aria-label="Главное меню">
+    <a href="sessions.html" class="nav__logo">Корочки<span>CINEMA</span></a>
+    <ul class="nav__links" role="list">
+      <li><a href="sessions.html">Сеансы</a></li>
+      <li><a href="applications.html">Мои билеты</a></li>
+    </ul>
+    <div class="nav__user" id="nav-user"></div>
+  </nav>
+</header>
+
+<main id="main" class="container section">
+  <a href="sessions.html" style="font-size:.85rem;color:var(--text-muted)">← Назад к расписанию</a>
+
+  <div id="session-block" aria-live="polite">
+    <!-- Заполняется JS -->
+  </div>
+
+  <div id="error-msg" class="alert alert--error" hidden role="alert"></div>
+  <div id="success-msg" class="alert alert--success" hidden role="status"></div>
+</main>
+
+<script defer>
+// ── Утилиты ──────────────────────────────────────────────────────────────────
+const uid  = () => localStorage.getItem('user_id');
+const hdrs = () => ({ 'X-User-Id': uid() || '', 'Content-Type': 'application/json' });
+
+function authGuard() {
+  if (!uid()) location.href = 'login.html';
+}
+
+function initNav() {
+  const el    = document.getElementById('nav-user');
+  const login = localStorage.getItem('login');
+  if (login) {
+    el.innerHTML = `<strong>${login}</strong> &nbsp;<a href="#" id="lo">Выйти</a>`;
+    document.getElementById('lo').addEventListener('click', e => {
+      e.preventDefault(); localStorage.clear(); location.href = 'login.html';
+    });
+  }
+}
+
+function formatDateTime(iso) {
+  return new Date(iso).toLocaleString('ru-RU', {
+    day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit'
+  });
+}
+
+// ── Получение session_id из URL ───────────────────────────────────────────────
+const sessionId = new URLSearchParams(location.search).get('session_id');
+if (!sessionId) location.href = 'sessions.html';
+
+// ── Состояние выбранных мест ──────────────────────────────────────────────────
+const selectedSeats = new Set();   // "row-col"
+
+// ── Загрузка данных ───────────────────────────────────────────────────────────
+async function loadAll() {
+  try {
+    const [sessRes, seatsRes] = await Promise.all([
+      fetch(`/api/sessions/${sessionId}`,       { headers: hdrs() }),
+      fetch(`/api/sessions/${sessionId}/seats`, { headers: hdrs() }),
+    ]);
+
+    if (!sessRes.ok)  throw new Error('Сеанс не найден');
+    if (!seatsRes.ok) throw new Error('Ошибка загрузки мест');
+
+    const sess  = await sessRes.json();
+    const taken = await seatsRes.json();
+    render(sess, taken);
+  } catch (err) {
+    const msg = document.getElementById('error-msg');
+    msg.textContent = err.message;
+    msg.hidden = false;
+  }
+}
+
+// ── Рендер страницы ───────────────────────────────────────────────────────────
+function render(sess, takenList) {
+  const block = document.getElementById('session-block');
+  const takenSet = new Set(takenList.map(t => `${t.seat_row}-${t.seat_col}`));
+
+  const posterSrc = sess.poster_url || 'https://placehold.co/200x300/16162a/7c3aed?text=🎬';
+
+  block.innerHTML = `
+    <h2 style="margin:1.5rem 0 1rem">${sess.title}</h2>
+
+    <div class="session-info">
+      <img class="session-info__poster"
+           src="${posterSrc}" alt="${sess.title}"
+           width="200" height="300" loading="lazy" decoding="async">
+      <dl class="session-info__meta">
+        <div class="meta-row"><dt>Зал</dt>        <dd>${sess.hall_name}</dd></div>
+        <div class="meta-row"><dt>Жанр</dt>       <dd>${sess.genre || '—'}</dd></div>
+        <div class="meta-row"><dt>Длительность</dt><dd>${sess.duration} мин</dd></div>
+        <div class="meta-row"><dt>Начало</dt>     <dd>${formatDateTime(sess.start_at)}</dd></div>
+        <div class="meta-row"><dt>Цена</dt>       <dd style="color:var(--accent-light);font-weight:700">${Number(sess.price).toLocaleString('ru-RU')} ₽ / место</dd></div>
+        <div class="meta-row"><dt>Описание</dt>   <dd style="color:var(--text-muted)">${sess.description || '—'}</dd></div>
+      </dl>
+    </div>
+
+    <h3 style="margin-bottom:.75rem">Выберите место</h3>
+
+    <!-- Экран -->
+    <div class="hall-screen"></div>
+
+    <!-- SVG-схема зала: делегирование событий ───────── -->
+    <div class="hall-wrapper">
+      ${buildSVG(sess.rows_count, sess.cols_count, takenSet)}
+    </div>
+
+    <!-- Легенда -->
+    <div class="hall-legend" role="list">
+      <span role="listitem"><i style="background:var(--surface-2);border:1px solid var(--accent)"></i>Свободно</span>
+      <span role="listitem"><i style="background:var(--text-muted)"></i>Занято</span>
+      <span role="listitem"><i style="background:var(--accent)"></i>Выбрано</span>
+    </div>
+
+    <!-- Итог бронирования -->
+    <div id="booking-summary" style="margin-top:1.75rem" hidden>
+      <p id="summary-text" style="margin-bottom:.75rem;font-size:.95rem"></p>
+      <button class="btn btn--primary" id="confirm-btn">Подтвердить бронирование</button>
+    </div>
+  `;
+
+  // Делегирование событий: один обработчик на весь SVG
+  const svg = block.querySelector('.hall-svg');
+  svg.addEventListener('click', (e) => {
+    const seat = e.target.closest('[data-seat]');
+    if (!seat) return;
+    if (seat.classList.contains('seat--taken')) return;
+
+    const key = seat.dataset.seat;
+    if (selectedSeats.has(key)) {
+      selectedSeats.delete(key);
+      seat.classList.remove('seat--selected');
+      seat.classList.add('seat--free');
+      seat.setAttribute('aria-checked', 'false');
+    } else {
+      selectedSeats.add(key);
+      seat.classList.remove('seat--free');
+      seat.classList.add('seat--selected');
+      seat.setAttribute('aria-checked', 'true');
+    }
+    updateSummary(sess.price);
+  });
+
+  // Клавиатурная навигация по местам
+  svg.addEventListener('keydown', (e) => {
+    const seat = e.target.closest('[data-seat]');
+    if (!seat) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      seat.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
+  });
+
+  document.getElementById('confirm-btn')?.addEventListener('click', () => confirmBooking(sess.price));
+}
+
+// ── Построение SVG зала ───────────────────────────────────────────────────────
+function buildSVG(rows, cols, takenSet) {
+  const CELL = 28;
+  const PAD  = 20;
+  const LBL  = 22;   // ширина метки ряда
+  const W    = LBL + cols * CELL + PAD * 2;
+  const H    = rows * CELL + PAD * 2 + 24;
+
+  let svg = `<svg class="hall-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"
+    role="group" aria-label="Схема зала" tabindex="-1">`;
+
+  // Метки колонок
+  for (let c = 1; c <= cols; c++) {
+    const x = PAD + LBL + (c - 1) * CELL + CELL / 2;
+    svg += `<text x="${x}" y="${PAD - 4}" text-anchor="middle"
+      font-size="9" fill="#8b7fa8" font-family="JetBrains Mono,monospace">${c}</text>`;
+  }
+
+  // Ряды и места
+  for (let r = 1; r <= rows; r++) {
+    const y = PAD + (r - 1) * CELL + 18;
+
+    // Метка ряда
+    svg += `<text x="${PAD + LBL - 5}" y="${y + 2}" text-anchor="end"
+      font-size="9" fill="#8b7fa8" font-family="JetBrains Mono,monospace">${r}</text>`;
+
+    for (let c = 1; c <= cols; c++) {
+      const x   = PAD + LBL + (c - 1) * CELL;
+      const key = `${r}-${c}`;
+      const taken = takenSet.has(key);
+      const cls   = taken ? 'seat seat--taken' : 'seat seat--free';
+      const label = `Ряд ${r}, место ${c}${taken ? ' (занято)' : ''}`;
+
+      svg += `<rect
+        class="${cls}"
+        x="${x + 2}" y="${y - 14}"
+        width="${CELL - 5}" height="${CELL - 5}"
+        rx="4"
+        data-seat="${key}"
+        data-row="${r}" data-col="${c}"
+        tabindex="${taken ? -1 : 0}"
+        role="checkbox"
+        aria-checked="false"
+        aria-label="${label}">
+        <title>${label}</title>
+      </rect>`;
+    }
+  }
+
+  svg += '</svg>';
+  return svg;
+}
+
+// ── Итог ─────────────────────────────────────────────────────────────────────
+function updateSummary(price) {
+  const block = document.getElementById('booking-summary');
+  const text  = document.getElementById('summary-text');
+  if (selectedSeats.size === 0) {
+    block.hidden = true;
+    return;
+  }
+  const total = selectedSeats.size * Number(price);
+  const seats = [...selectedSeats].map(k => {
+    const [r, c] = k.split('-');
+    return `р.${r} м.${c}`;
+  }).join(', ');
+  text.innerHTML = `Выбрано: <strong>${seats}</strong><br>
+    Итого: <strong style="color:var(--accent-light)">${total.toLocaleString('ru-RU')} ₽</strong>`;
+  block.hidden = false;
+}
+
+// ── Подтверждение бронирования ────────────────────────────────────────────────
+async function confirmBooking(price) {
+  const btn = document.getElementById('confirm-btn');
+  btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
+  btn.textContent = 'Бронирую…';
+
+  const errMsg = document.getElementById('error-msg');
+  const sucMsg = document.getElementById('success-msg');
+  errMsg.hidden = true;
+
+  const seats = [...selectedSeats];
+  let failed  = 0;
+
+  for (const key of seats) {
+    const [seat_row, seat_col] = key.split('-').map(Number);
+    try {
+      const res = await fetch('/api/applications', {
+        method: 'POST',
+        headers: hdrs(),
+        body: JSON.stringify({ session_id: Number(sessionId), seat_row, seat_col }),
+      });
+      if (!res.ok) {
+        const d = await res.json();
+        throw new Error(d.error);
+      }
+    } catch (err) {
+      failed++;
+      console.warn(`Место ${key}: ${err.message}`);
+    }
+  }
+
+  if (failed === 0) {
+    sucMsg.textContent = `${seats.length} место(а) успешно забронировано! Перейдите в «Мои билеты».`;
+    sucMsg.hidden = false;
+    selectedSeats.clear();
+    // Перезагрузить занятость
+    setTimeout(() => location.reload(), 1500);
+  } else {
+    errMsg.textContent = `${failed} из ${seats.length} мест не удалось забронировать (возможно, уже заняты).`;
+    errMsg.hidden = false;
+    btn.disabled = false;
+    btn.removeAttribute('aria-busy');
+    btn.textContent = 'Подтвердить бронирование';
+  }
+}
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+authGuard();
+initNav();
+loadAll();
+</script>
+</body>
+</html>

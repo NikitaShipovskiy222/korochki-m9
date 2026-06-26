@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Администратор — КорочкиCINEMA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>
+  <nav class="nav" aria-label="Главное меню">
+    <a href="sessions.html" class="nav__logo">Корочки<span>CINEMA</span></a>
+    <ul class="nav__links" role="list">
+      <li><a href="sessions.html">Сеансы</a></li>
+      <li><a href="admin.html" class="active" aria-current="page">Панель администратора</a></li>
+    </ul>
+    <div class="nav__user" id="nav-user"></div>
+  </nav>
+</header>
+
+<main id="main" class="container section">
+  <h1 class="section__title">Все бронирования</h1>
+
+  <div id="error-msg"   class="alert alert--error"   hidden role="alert"></div>
+  <div id="success-msg" class="alert alert--success" hidden role="status"></div>
+
+  <div class="table-wrapper">
+    <table id="admin-table" aria-label="Список всех бронирований">
+      <thead>
+        <tr>
+          <th scope="col">#</th>
+          <th scope="col">Пользователь</th>
+          <th scope="col">Фильм</th>
+          <th scope="col">Зал</th>
+          <th scope="col">Место</th>
+          <th scope="col">Сеанс</th>
+          <th scope="col">Цена</th>
+          <th scope="col">Статус</th>
+          <th scope="col">Действие</th>
+        </tr>
+      </thead>
+      <tbody id="admin-tbody">
+        <tr><td colspan="9" style="color:var(--text-muted);padding:1.5rem">Загрузка…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <nav class="pagination" id="pagination" aria-label="Страницы"></nav>
+</main>
+
+<script defer>
+const uid  = () => localStorage.getItem('user_id');
+const hdrs = () => ({ 'X-User-Id': uid() || '' });
+
+function authGuard() {
+  if (!uid() || localStorage.getItem('role_id') !== '1') {
+    location.href = 'login.html';
+  }
+}
+
+function initNav() {
+  const el    = document.getElementById('nav-user');
+  const login = localStorage.getItem('login');
+  if (login) {
+    el.innerHTML = `<strong>${login}</strong> &nbsp;<a href="#" id="lo">Выйти</a>`;
+    document.getElementById('lo').addEventListener('click', e => {
+      e.preventDefault(); localStorage.clear(); location.href = 'login.html';
+    });
+  }
+}
+
+function formatDT(iso) {
+  return new Date(iso).toLocaleString('ru-RU', {
+    day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'
+  });
+}
+
+function statusBadge(name) {
+  const map = { 'Ожидает оплаты':'pending', 'Оплачено':'paid', 'Отменено':'cancelled' };
+  return `<span class="badge badge--${map[name]||'pending'}">${name}</span>`;
+}
+
+let currentPage = 1;
+const PER_PAGE  = 20;
+
+async function load() {
+  const tbody = document.getElementById('admin-tbody');
+  tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text-muted);padding:1.5rem">Загрузка…</td></tr>';
+  document.getElementById('error-msg').hidden = true;
+
+  const params = new URLSearchParams({ page: currentPage, per_page: PER_PAGE });
+  try {
+    const res  = await fetch('/api/admin/applications?' + params, { headers: hdrs() });
+    if (!res.ok) throw new Error('Ошибка');
+    const data = await res.json();
+    renderTable(data.items);
+    renderPagination(data.page, data.items.length);
+  } catch {
+    document.getElementById('error-msg').textContent = 'Ошибка загрузки данных.';
+    document.getElementById('error-msg').hidden = false;
+    tbody.innerHTML = '';
+  }
+}
+
+function renderTable(items) {
+  const tbody = document.getElementById('admin-tbody');
+  if (!items.length) {
+    tbody.innerHTML = '<tr><td colspan="9" style="color:var(--text-muted);padding:1.5rem">Нет данных.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = items.map(b => `
+    <tr data-id="${b.id}" data-status="${b.status_id}">
+      <td style="font-family:var(--font-mono);font-size:.8rem">${b.id}</td>
+      <td>${b.user_login}</td>
+      <td>${b.movie_title}</td>
+      <td>${b.hall_name}</td>
+      <td style="font-family:var(--font-mono)">р.${b.seat_row} м.${b.seat_col}</td>
+      <td style="font-size:.8rem">${formatDT(b.start_at)}</td>
+      <td style="font-family:var(--font-mono)">${Number(b.price).toLocaleString('ru-RU')} ₽</td>
+      <td>${statusBadge(b.status)}</td>
+      <td>
+        <select class="status-select" aria-label="Изменить статус">
+          <option value="1" ${b.status_id===1?'selected':''}>Ожидает</option>
+          <option value="2" ${b.status_id===2?'selected':''}>Оплачено</option>
+          <option value="3" ${b.status_id===3?'selected':''}>Отменено</option>
+        </select>
+      </td>
+    </tr>
+  `).join('');
+
+  // Делегирование событий: один обработчик на tbody
+  tbody.addEventListener('change', async (e) => {
+    const sel = e.target.closest('.status-select');
+    if (!sel) return;
+    const row = sel.closest('tr');
+    const id  = row.dataset.id;
+    const status_id = Number(sel.value);
+
+    try {
+      const res = await fetch(`/api/admin/applications/${id}/status`, {
+        method: 'PATCH',
+        headers: { ...hdrs(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status_id }),
+      });
+      if (!res.ok) throw new Error();
+      const msg = document.getElementById('success-msg');
+      msg.textContent = `Статус #${id} обновлён.`;
+      msg.hidden = false;
+      setTimeout(() => { msg.hidden = true; }, 2500);
+    } catch {
+      const msg = document.getElementById('error-msg');
+      msg.textContent = 'Не удалось обновить статус.';
+      msg.hidden = false;
+    }
+  });
+}
+
+function renderPagination(page, count) {
+  const nav = document.getElementById('pagination');
+  nav.innerHTML = '';
+  if (count < PER_PAGE && page === 1) return;
+
+  const prev = document.createElement('button');
+  prev.textContent = '← Назад';
+  prev.disabled = page === 1;
+  prev.addEventListener('click', () => { currentPage--; load(); });
+
+  const info = document.createElement('button');
+  info.textContent = `${page}`;
+  info.className = 'active';
+  info.disabled  = true;
+
+  const next = document.createElement('button');
+  next.textContent = 'Вперёд →';
+  next.disabled = count < PER_PAGE;
+  next.addEventListener('click', () => { currentPage++; load(); });
+
+  nav.append(prev, info, next);
+}
+
+authGuard();
+initNav();
+load();
+</script>
+</body>
+</html>

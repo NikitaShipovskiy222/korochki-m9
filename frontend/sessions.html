@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Сеансы — КорочкиCINEMA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>
+  <nav class="nav" aria-label="Главное меню">
+    <a href="sessions.html" class="nav__logo">Корочки<span>CINEMA</span></a>
+    <button class="nav__burger" aria-label="Открыть меню" aria-expanded="false" id="burger">☰</button>
+    <ul class="nav__links" id="nav-links" role="list">
+      <li><a href="sessions.html" class="active" aria-current="page">Сеансы</a></li>
+      <li><a href="applications.html">Мои билеты</a></li>
+      <li id="admin-link" hidden><a href="admin.html">Админ</a></li>
+    </ul>
+    <div class="nav__user" id="nav-user"></div>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="hero" aria-labelledby="hero-title">
+    <p class="hero__eyebrow">Расписание</p>
+    <h1 id="hero-title">Сеансы кино</h1>
+    <p class="hero__subtitle">Выберите фильм и займите лучшее место в зале</p>
+  </section>
+
+  <div class="container">
+
+    <!-- Панель фильма (скрыта по умолчанию) -->
+    <div id="movie-panel" hidden style="margin-bottom:2rem">
+      <button id="back-btn" class="btn btn--outline" style="margin-bottom:1.25rem">← Все фильмы</button>
+      <div id="movie-detail"></div>
+      <h3 style="margin:1.5rem 0 .75rem">Выберите дату</h3>
+      <div class="filters" id="date-filters"></div>
+      <div id="sessions-list" aria-live="polite"></div>
+    </div>
+
+    <!-- Каталог фильмов -->
+    <div id="catalog-panel">
+      <div id="error-msg" class="alert alert--error" hidden role="alert"></div>
+      <div class="cards" id="movies-grid" aria-live="polite" aria-label="Каталог фильмов"></div>
+    </div>
+
+  </div>
+</main>
+
+<script defer>
+const uid     = () => localStorage.getItem('user_id');
+const headers = () => uid() ? { 'X-User-Id': uid() } : {};
+
+function authGuard() {
+  if (!uid()) location.href = 'login.html';
+}
+
+function initNav() {
+  const userEl   = document.getElementById('nav-user');
+  const adminLnk = document.getElementById('admin-link');
+  const login    = localStorage.getItem('login');
+  const role     = localStorage.getItem('role_id');
+  if (login) {
+    userEl.innerHTML = `<strong>${login}</strong> &nbsp;<a href="#" id="logout-btn" style="font-size:.8rem">Выйти</a>`;
+    document.getElementById('logout-btn').addEventListener('click', e => {
+      e.preventDefault(); localStorage.clear(); location.href = 'login.html';
+    });
+  }
+  if (role === '1') adminLnk.hidden = false;
+}
+
+function initBurger() {
+  const btn   = document.getElementById('burger');
+  const links = document.getElementById('nav-links');
+  btn.addEventListener('click', () => {
+    const open = links.classList.toggle('open');
+    btn.setAttribute('aria-expanded', open);
+  });
+}
+
+function formatDateTime(iso) {
+  return new Date(iso).toLocaleString('ru-RU', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+  });
+}
+
+function formatDate(iso) {
+  const d = new Date(iso + 'T00:00:00');
+  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+}
+
+// IntersectionObserver для lazy reveal карточек
+const revealObserver = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      e.target.classList.add('is-visible');
+      revealObserver.unobserve(e.target);
+    }
+  });
+}, { threshold: 0.1 });
+
+// ── Загрузка фильмов ──────────────────────────────────────────
+async function loadMovies() {
+  const grid = document.getElementById('movies-grid');
+  grid.innerHTML = Array.from({length:6}, () => `
+    <div class="skeleton-card" aria-hidden="true">
+      <div class="skeleton sk-poster"></div>
+      <div class="skeleton sk-line" style="margin-top:.9rem"></div>
+      <div class="skeleton sk-line short"></div>
+    </div>`).join('');
+
+  try {
+    const res  = await fetch('/api/movies', { headers: headers() });
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    renderMovies(data);
+  } catch {
+    document.getElementById('error-msg').textContent = 'Не удалось загрузить фильмы.';
+    document.getElementById('error-msg').hidden = false;
+    grid.innerHTML = '';
+  }
+}
+
+function renderMovies(movies) {
+  const grid = document.getElementById('movies-grid');
+  grid.innerHTML = '';
+
+  movies.forEach(m => {
+    const card = document.createElement('article');
+    card.className = 'card';
+    card.style.cursor = 'pointer';
+    card.innerHTML = `
+      <img class="card__poster"
+           src="${m.poster_url || 'https://placehold.co/480x270/16162a/7c3aed?text=🎬'}"
+           alt="${m.title}" width="480" height="270"
+           loading="lazy" decoding="async">
+      <div class="card__body">
+        <h3 class="card__title">${m.title}</h3>
+        <dl class="card__meta">
+          <div><dd>🎭 ${m.genre || '—'}</dd></div>
+          <div><dd>⏱ ${m.duration} мин</dd></div>
+          <div><dd>⭐ ${m.rating || '—'}</dd></div>
+        </dl>
+        <p style="font-size:.82rem;color:var(--text-muted);margin-top:.4rem">${m.description || ''}</p>
+        <span class="card__cta" style="margin-top:.75rem">Смотреть сеансы →</span>
+      </div>`;
+    card.addEventListener('click', () => openMovie(m));
+    grid.appendChild(card);
+    revealObserver.observe(card);
+  });
+}
+
+// ── Открыть фильм → показать его сеансы ──────────────────────
+let currentMovie = null;
+let currentDate  = '';
+
+function openMovie(movie) {
+  currentMovie = movie;
+  currentDate  = '';
+
+  document.getElementById('catalog-panel').hidden = true;
+  document.getElementById('movie-panel').hidden   = false;
+
+  // Детали фильма
+  document.getElementById('movie-detail').innerHTML = `
+    <div style="display:flex;gap:1.25rem;flex-wrap:wrap;align-items:flex-start;margin-bottom:1rem">
+      <img src="${movie.poster_url || 'https://placehold.co/120x180/16162a/7c3aed?text=🎬'}"
+           alt="${movie.title}" width="120" height="180"
+           style="border-radius:8px;object-fit:cover;flex-shrink:0"
+           loading="lazy" decoding="async">
+      <div>
+        <h2 style="margin-bottom:.5rem">${movie.title}</h2>
+        <p style="color:var(--text-muted);font-size:.88rem">🎭 ${movie.genre || '—'} &nbsp;·&nbsp; ⏱ ${movie.duration} мин &nbsp;·&nbsp; ⭐ ${movie.rating || '—'}</p>
+        <p style="margin-top:.6rem;font-size:.9rem;color:var(--text-muted)">${movie.description || ''}</p>
+      </div>
+    </div>`;
+
+  buildDateFilters();
+  loadSessionsForMovie();
+}
+
+function buildDateFilters() {
+  const container = document.getElementById('date-filters');
+  container.innerHTML = '';
+  const today = new Date();
+  const dates = ['', ...Array.from({length:5}, (_, i) => {
+    const d = new Date(today);
+    d.setDate(today.getDate() + i);
+    return d.toISOString().slice(0,10);
+  })];
+
+  dates.forEach((d, idx) => {
+    const btn = document.createElement('button');
+    btn.className = 'filter-btn' + (idx===0 ? ' active' : '');
+    btn.textContent = d === '' ? 'Все даты' : formatDate(d);
+    btn.dataset.date = d;
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#date-filters .filter-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentDate = d;
+      loadSessionsForMovie();
+    });
+    container.appendChild(btn);
+  });
+}
+
+async function loadSessionsForMovie() {
+  const list = document.getElementById('sessions-list');
+  list.innerHTML = '<p style="color:var(--text-muted)">Загрузка…</p>';
+
+  const params = new URLSearchParams({ movie_id: currentMovie.id, per_page: 50 });
+  if (currentDate) params.set('date', currentDate);
+
+  try {
+    const res  = await fetch('/api/sessions?' + params, { headers: headers() });
+    if (!res.ok) throw new Error();
+    const data = await res.json();
+    renderSessions(data.items);
+  } catch {
+    list.innerHTML = '<p style="color:var(--error)">Ошибка загрузки сеансов.</p>';
+  }
+}
+
+function renderSessions(items) {
+  const list = document.getElementById('sessions-list');
+  if (!items.length) {
+    list.innerHTML = '<p style="color:var(--text-muted);padding:1rem 0">На выбранную дату сеансов нет.</p>';
+    return;
+  }
+
+  list.innerHTML = `
+    <div style="display:flex;flex-direction:column;gap:.75rem">
+      ${items.map(s => `
+        <div style="display:flex;align-items:center;justify-content:space-between;
+             background:var(--surface);border-radius:10px;padding:.9rem 1.1rem;
+             border:1px solid var(--surface-2);flex-wrap:wrap;gap:.75rem">
+          <div>
+            <span style="font-family:var(--font-mono);font-size:.95rem;color:var(--text)">
+              📅 ${formatDateTime(s.start_at)}
+            </span><br>
+            <span style="font-size:.82rem;color:var(--text-muted)">🏟 ${s.hall_name}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:1rem">
+            <span style="font-family:var(--font-mono);font-weight:700;color:var(--accent-light)">
+              ${Number(s.price).toLocaleString('ru-RU')} ₽
+            </span>
+            <a href="create_application.html?session_id=${s.id}" class="btn btn--primary" style="padding:.45rem 1rem;font-size:.85rem">
+              Купить
+            </a>
+          </div>
+        </div>`).join('')}
+    </div>`;
+}
+
+// Кнопка "назад"
+document.getElementById('back-btn').addEventListener('click', () => {
+  document.getElementById('movie-panel').hidden   = true;
+  document.getElementById('catalog-panel').hidden = false;
+});
+
+authGuard();
+initNav();
+initBurger();
+loadMovies();
+</script>
+</body>
+</html>

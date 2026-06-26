@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Регистрация — КорочкиCINEMA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800&family=Inter:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="form-page" id="main">
+  <div class="form-box">
+    <h1>Регистрация</h1>
+    <p class="subtitle">Создайте аккаунт, чтобы бронировать билеты</p>
+
+    <div id="error"   class="alert alert--error"   hidden role="alert"></div>
+    <div id="success" class="alert alert--success" hidden role="status"></div>
+
+    <form id="reg-form" novalidate>
+      <div class="field">
+        <label for="login">Логин</label>
+        <input id="login" name="login" type="text" required
+               minlength="3" autocomplete="username" placeholder="min. 3 символа">
+      </div>
+
+      <div class="field">
+        <label for="email">Email <span style="color:var(--text-muted)">(необязательно)</span></label>
+        <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com">
+      </div>
+
+      <div class="field">
+        <label for="password">Пароль</label>
+        <input id="password" name="password" type="password" required
+               minlength="8" autocomplete="new-password" placeholder="min. 8 символов"
+               aria-describedby="pw-help">
+        <small id="pw-help" style="color:var(--text-muted);font-size:.77rem">Не менее 8 символов</small>
+      </div>
+
+      <button type="submit" class="btn btn--primary btn--full" id="submit-btn">Создать аккаунт</button>
+    </form>
+
+    <p style="margin-top:1.2rem;font-size:.85rem;text-align:center;color:var(--text-muted)">
+      Уже есть аккаунт? <a href="login.html">Войти</a>
+    </p>
+  </div>
+</main>
+
+<script defer>
+(function () {
+  const form       = document.getElementById('reg-form');
+  const errorBox   = document.getElementById('error');
+  const successBox = document.getElementById('success');
+  const submitBtn  = document.getElementById('submit-btn');
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorBox.hidden = true;
+    successBox.hidden = true;
+    submitBtn.disabled = true;
+    submitBtn.setAttribute('aria-busy', 'true');
+    submitBtn.textContent = 'Создаю…';
+
+    const body = {
+      login:    document.getElementById('login').value.trim(),
+      email:    document.getElementById('email').value.trim(),
+      password: document.getElementById('password').value,
+    };
+
+    try {
+      const res  = await fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Ошибка регистрации');
+
+      successBox.textContent = 'Аккаунт создан! Переходим на вход…';
+      successBox.hidden = false;
+      setTimeout(() => location.href = 'login.html', 1400);
+    } catch (err) {
+      errorBox.textContent = err.message;
+      errorBox.hidden = false;
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.removeAttribute('aria-busy');
+      submitBtn.textContent = 'Создать аккаунт';
+    }
+  });
+})();
+</script>
+</body>
+</html>

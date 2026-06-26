@@ -1,0 +1,572 @@
+/* ============================================================
+   styles.css — Кинотеатр «КорочкиCINEMA»
+   Палитра: тёмный фон, насыщенный пурпурный акцент,
+   тёплый кремовый текст, монопространственный шрифт для данных
+   ============================================================ */
+
+/* ── Дизайн-токены ─────────────────────────────────────────── */
+:root {
+  --bg:          #0d0d14;
+  --surface:     #16162a;
+  --surface-2:   #1e1e35;
+  --accent:      #7c3aed;
+  --accent-light:#a78bfa;
+  --accent-glow: rgba(124,58,237,.35);
+  --text:        #e8e0f0;
+  --text-muted:  #8b7fa8;
+  --success:     #22c55e;
+  --error:       #ef4444;
+  --warning:     #f59e0b;
+  --radius:      8px;
+  --radius-lg:   16px;
+  --font-display:'Montserrat', sans-serif;
+  --font-body:   'Inter', sans-serif;
+  --font-mono:   'JetBrains Mono', 'Fira Code', monospace;
+}
+
+/* ── Сброс и базовые стили ─────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { font-size: 16px; scroll-behavior: smooth; }
+
+body {
+  font-family: var(--font-body);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  line-height: 1.6;
+}
+
+/* ── Типографика ────────────────────────────────────────────── */
+h1, h2, h3 { font-family: var(--font-display); font-weight: 700; }
+
+h1 { font-size: clamp(1.6rem, 4vw + .5rem, 2.8rem); }
+h2 { font-size: clamp(1.25rem, 2.5vw + .5rem, 1.9rem); }
+h3 { font-size: 1.1rem; }
+
+a { color: var(--accent-light); text-decoration: none; }
+a:hover { text-decoration: underline; }
+a:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 3px; border-radius: 3px; }
+
+/* ── Навигация ─────────────────────────────────────────────── */
+.nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: .9rem 1.5rem;
+  background: var(--surface);
+  border-bottom: 1px solid rgba(124,58,237,.3);
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  gap: 1rem;
+}
+
+.nav__logo {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.3rem;
+  color: var(--text);
+  letter-spacing: -.02em;
+}
+.nav__logo span { color: var(--accent-light); }
+
+.nav__links {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  list-style: none;
+  flex-wrap: wrap;
+}
+
+.nav__links a {
+  color: var(--text-muted);
+  font-size: .9rem;
+  font-weight: 500;
+  transition: color .2s;
+}
+.nav__links a:hover,
+.nav__links a.active { color: var(--text); }
+
+.nav__user {
+  font-size: .85rem;
+  color: var(--text-muted);
+}
+.nav__user strong { color: var(--accent-light); }
+
+/* ── Контейнер ─────────────────────────────────────────────── */
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+/* ── Секции ────────────────────────────────────────────────── */
+.section {
+  padding: 2.5rem 0;
+}
+
+.section__title {
+  margin-bottom: 1.5rem;
+  padding-bottom: .6rem;
+  border-bottom: 1px solid var(--surface-2);
+}
+
+/* ── Карточки сеансов (адаптивная сетка) ───────────────────── */
+.cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.25rem;
+}
+
+@media (min-width: 480px) {
+  .cards { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (min-width: 768px) {
+  .cards { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
+}
+
+.card {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--surface-2);
+  transition: transform .25s, box-shadow .25s;
+  display: flex;
+  flex-direction: column;
+}
+
+.card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 8px 32px var(--accent-glow);
+}
+
+/* Анимация появления карточки (IntersectionObserver) */
+.card { opacity: 0; transform: translateY(20px); transition: opacity .4s, transform .4s, box-shadow .25s; }
+.card.is-visible { opacity: 1; transform: translateY(0); }
+.card.is-visible:hover { transform: translateY(-4px); }
+
+.card__poster {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+
+.card__body {
+  padding: 1rem 1.1rem 1.3rem;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+
+.card__title {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.card__meta {
+  font-size: .8rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem .8rem;
+}
+
+.card__price {
+  margin-top: auto;
+  font-family: var(--font-mono);
+  font-size: 1.1rem;
+  color: var(--accent-light);
+  font-weight: 700;
+}
+
+.card__cta {
+  display: block;
+  margin-top: .75rem;
+  text-align: center;
+  padding: .5rem;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  font-size: .88rem;
+  transition: background .2s;
+}
+.card__cta:hover { background: #6d28d9; text-decoration: none; }
+
+/* ── Скелетон-загрузчик ─────────────────────────────────────── */
+.skeleton {
+  background: linear-gradient(90deg, var(--surface) 25%, var(--surface-2) 50%, var(--surface) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: var(--radius);
+}
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+.skeleton-card {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--surface-2);
+}
+.skeleton-card .sk-poster { height: 160px; }
+.skeleton-card .sk-line { height: 14px; margin: .8rem 1rem .4rem; }
+.skeleton-card .sk-line.short { width: 55%; }
+
+/* ── SVG-схема зала ─────────────────────────────────────────── */
+.hall-wrapper {
+  overflow-x: auto;
+  padding: 1rem 0;
+}
+
+.hall-screen {
+  width: 90%;
+  max-width: 680px;
+  margin: 0 auto 1.5rem;
+  height: 12px;
+  background: linear-gradient(90deg, transparent, var(--accent-light), transparent);
+  border-radius: 50%;
+  opacity: .7;
+  text-align: center;
+}
+
+.hall-screen::after {
+  content: 'ЭКРАН';
+  display: block;
+  font-size: .65rem;
+  color: var(--text-muted);
+  letter-spacing: .12em;
+  margin-top: .3rem;
+}
+
+.hall-svg { display: block; margin: 0 auto; max-width: 100%; }
+
+.seat {
+  cursor: pointer;
+  transition: fill .15s;
+}
+.seat--free  { fill: var(--surface-2); stroke: var(--accent); stroke-width: 1; }
+.seat--taken { fill: var(--text-muted); stroke: none; cursor: not-allowed; }
+.seat--mine  { fill: var(--accent-light); stroke: none; cursor: not-allowed; }
+.seat--selected { fill: var(--accent); stroke: none; }
+.seat:focus-visible { outline: 2px solid var(--accent-light); }
+
+.hall-legend {
+  display: flex;
+  gap: 1.2rem;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+  font-size: .8rem;
+  color: var(--text-muted);
+}
+.hall-legend span { display: flex; align-items: center; gap: .4rem; }
+.hall-legend i {
+  display: inline-block;
+  width: 14px; height: 14px;
+  border-radius: 3px;
+}
+
+/* ── Фильтры ────────────────────────────────────────────────── */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .75rem;
+  margin-bottom: 1.5rem;
+}
+
+.filter-btn {
+  padding: .4rem .9rem;
+  border-radius: 999px;
+  border: 1px solid var(--surface-2);
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: .85rem;
+  transition: background .2s, color .2s, border-color .2s;
+}
+.filter-btn:hover,
+.filter-btn.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.filter-btn:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 2px; }
+
+/* ── Формы ──────────────────────────────────────────────────── */
+.form-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+  background: var(--bg);
+}
+
+.form-box {
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  padding: 2rem 2rem 2.5rem;
+  width: 100%;
+  max-width: 420px;
+  border: 1px solid var(--surface-2);
+}
+
+.form-box h1 {
+  margin-bottom: .25rem;
+  font-size: 1.6rem;
+}
+
+.form-box .subtitle {
+  font-size: .88rem;
+  color: var(--text-muted);
+  margin-bottom: 1.75rem;
+}
+
+.field { margin-bottom: 1.1rem; }
+
+.field label {
+  display: block;
+  font-size: .82rem;
+  color: var(--text-muted);
+  margin-bottom: .35rem;
+  font-weight: 500;
+}
+
+.field input, .field select {
+  width: 100%;
+  padding: .6rem .85rem;
+  background: var(--bg);
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: .95rem;
+  transition: border-color .2s;
+}
+
+.field input:focus,
+.field select:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.field input:focus-visible,
+.field select:focus-visible {
+  outline: 2px solid var(--accent-light);
+  outline-offset: 1px;
+}
+
+/* ── Кнопки ─────────────────────────────────────────────────── */
+.btn {
+  display: inline-block;
+  padding: .6rem 1.4rem;
+  border-radius: var(--radius);
+  font-size: .92rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: background .2s, opacity .2s, transform .1s;
+  text-align: center;
+}
+.btn:active { transform: scale(.97); }
+.btn:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 2px; }
+
+.btn--primary { background: var(--accent); color: #fff; }
+.btn--primary:hover { background: #6d28d9; }
+
+.btn--outline {
+  background: transparent;
+  border: 1px solid var(--accent);
+  color: var(--accent-light);
+}
+.btn--outline:hover { background: rgba(124,58,237,.15); }
+
+.btn--danger { background: var(--error); color: #fff; }
+.btn--danger:hover { background: #dc2626; }
+
+.btn--full { width: 100%; }
+
+.btn:disabled, .btn[aria-busy="true"] {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+/* ── Алерты ─────────────────────────────────────────────────── */
+.alert {
+  padding: .7rem 1rem;
+  border-radius: var(--radius);
+  font-size: .88rem;
+  margin-bottom: 1rem;
+}
+.alert--error   { background: rgba(239,68,68,.15);  color: #fca5a5; border: 1px solid rgba(239,68,68,.35); }
+.alert--success { background: rgba(34,197,94,.15);  color: #86efac; border: 1px solid rgba(34,197,94,.35); }
+.alert--info    { background: rgba(124,58,237,.15); color: var(--accent-light); border: 1px solid var(--accent-glow); }
+
+/* ── Таблица (личный кабинет / admin) ───────────────────────── */
+.table-wrapper { overflow-x: auto; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .88rem;
+}
+
+th {
+  text-align: left;
+  padding: .65rem .9rem;
+  background: var(--surface);
+  color: var(--text-muted);
+  font-weight: 600;
+  font-size: .78rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  border-bottom: 1px solid var(--surface-2);
+}
+
+td {
+  padding: .65rem .9rem;
+  border-bottom: 1px solid var(--surface-2);
+  vertical-align: middle;
+}
+
+tr:hover td { background: rgba(255,255,255,.03); }
+
+/* ── Бейджи статусов ────────────────────────────────────────── */
+.badge {
+  display: inline-block;
+  padding: .15rem .55rem;
+  border-radius: 999px;
+  font-size: .75rem;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+.badge--pending  { background: rgba(245,158,11,.2); color: var(--warning); }
+.badge--paid     { background: rgba(34,197,94,.2);  color: var(--success); }
+.badge--cancelled{ background: rgba(107,114,128,.2);color: var(--text-muted); }
+
+/* ── Пагинация ──────────────────────────────────────────────── */
+.pagination {
+  display: flex;
+  gap: .5rem;
+  justify-content: center;
+  margin-top: 2rem;
+  flex-wrap: wrap;
+}
+
+.pagination button {
+  padding: .4rem .85rem;
+  background: var(--surface);
+  border: 1px solid var(--surface-2);
+  color: var(--text);
+  border-radius: var(--radius);
+  cursor: pointer;
+  font-size: .85rem;
+  transition: background .2s;
+}
+.pagination button:hover  { background: var(--surface-2); }
+.pagination button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pagination button:disabled { opacity: .4; cursor: not-allowed; }
+.pagination button:focus-visible { outline: 2px solid var(--accent-light); outline-offset: 2px; }
+
+/* ── Hero (главная) ─────────────────────────────────────────── */
+.hero {
+  padding: 3.5rem 1.25rem 2rem;
+  text-align: center;
+  background: radial-gradient(ellipse 80% 60% at 50% 0%, rgba(124,58,237,.25) 0%, transparent 70%);
+}
+
+.hero__eyebrow {
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  letter-spacing: .18em;
+  color: var(--accent-light);
+  text-transform: uppercase;
+  margin-bottom: .75rem;
+}
+
+.hero h1 { margin-bottom: .75rem; }
+
+.hero__subtitle {
+  color: var(--text-muted);
+  font-size: 1rem;
+  max-width: 480px;
+  margin: 0 auto 1.75rem;
+}
+
+/* ── Детальная страница сеанса ──────────────────────────────── */
+.session-info {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 1.5rem;
+  margin-bottom: 2rem;
+}
+
+@media (min-width: 768px) {
+  .session-info { grid-template-columns: 200px 1fr; }
+}
+
+.session-info__poster {
+  width: 100%;
+  border-radius: var(--radius);
+  aspect-ratio: 2/3;
+  object-fit: cover;
+  background: var(--surface-2);
+}
+
+.session-info__meta { display: flex; flex-direction: column; gap: .6rem; }
+
+.meta-row {
+  display: flex;
+  gap: .5rem;
+  font-size: .9rem;
+}
+.meta-row dt {
+  color: var(--text-muted);
+  min-width: 100px;
+  font-weight: 500;
+}
+.meta-row dd { color: var(--text); }
+
+/* ── Список виртуализации (длинный список) ──────────────────── */
+.virtual-list {
+  overflow-y: auto;
+  max-height: 420px;
+  border: 1px solid var(--surface-2);
+  border-radius: var(--radius);
+}
+
+.virtual-list__item {
+  padding: .7rem 1rem;
+  border-bottom: 1px solid var(--surface-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  font-size: .9rem;
+}
+.virtual-list__item:last-child { border-bottom: none; }
+.virtual-list__item:hover { background: rgba(255,255,255,.03); }
+
+/* ── Адаптив: мобильное меню ────────────────────────────────── */
+@media (max-width: 479px) {
+  .nav__links { display: none; }
+  .nav__links.open { display: flex; flex-direction: column; width: 100%; }
+  .nav { flex-wrap: wrap; }
+  .nav__burger { display: block; background: none; border: none; cursor: pointer; color: var(--text); font-size: 1.4rem; padding: .2rem; }
+}
+
+@media (min-width: 480px) {
+  .nav__burger { display: none; }
+}
+
+/* ── @media print (для отчёта) ──────────────────────────────── */
+@media print {
+  .nav, .filters, .btn, .pagination { display: none !important; }
+  body { background: #fff; color: #000; }
+}
